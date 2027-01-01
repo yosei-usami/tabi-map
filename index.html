@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>旅の地図</title>
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffcf00">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅の地図">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box;margin:0}html,body{height:100%}
+body{color-scheme:light;background:#ffcf00;color:#121417;font:700 16px/1.6 "Hiragino Sans","Yu Gothic UI",sans-serif;display:grid;place-items:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;background:#d3222f;clip-path:polygon(0 72%,100% 46%,100% 100%,0 100%)}
+main{position:relative;width:100%;max-width:360px;display:grid;gap:18px}
+img{width:84px;height:84px;border-radius:20px;border:4px solid #121417}
+h1{font-size:38px;font-weight:900;line-height:1.15}
+form{display:grid;gap:12px;padding:20px;border-radius:22px;background:#fff;box-shadow:0 8px 30px #0004}
+input{width:100%;height:54px;padding:0 16px;border:2.5px solid #121417;border-radius:14px;font:700 19px/1 ui-monospace,Consolas,monospace;background:#fff;color:#121417}
+button{height:54px;border:0;border-radius:27px;background:#121417;color:#fff;font:inherit;font-size:17px;cursor:pointer}button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}
+p{font-size:14px}#st{min-height:1.6em}#st.ng{color:#a3200f}progress{width:100%;height:10px;accent-color:#d3222f}
+[hidden]{display:none!important}
+</style></head><body><main id="m" hidden><img src="icon-192.png" alt=""><h1>旅の地図</h1>
+<form id="f"><label for="k">合言葉</label><input id="k" name="k" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required><button id="b">ひらく</button><progress id="pg" max="1" value="0" hidden></progress><p id="st" role="status">最初の1回だけ入れます。</p></form></main>
+<script>
+{
+const $=i=>document.getElementById(i),KEY='tabi-key',VER='tabi-ver',say=(s,ng)=>{$('st').textContent=s;$('st').className=ng?'ng':''};
+const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
+const b64=u=>btoa(String.fromCharCode(...u)),un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),name=v=>'tabi-app-'+v;
+const open=()=>location.replace('app.html');
+const has=async v=>!!v&&!!(await (await caches.open(name(v))).match(new URL('app.html',location)));
+async function info(ms){const c=new AbortController,t=setTimeout(()=>c.abort(),ms);try{const r=await fetch('version.json',{cache:'no-store',signal:c.signal});if(!r.ok)throw Error('version '+r.status);return await r.json()}finally{clearTimeout(t)}}
+async function derive(word,i){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(word.toLowerCase().replace(/[^a-z0-9]/g,'')),'PBKDF2',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:un(i.salt),iterations:i.iter},k,256))}
+const decrypt=async(raw,d)=>new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:d.subarray(0,12)},await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']),d.subarray(12)));
+async function load(i){const r=await fetch('data.bin?v='+i.v,{cache:'no-store'});if(!r.ok)throw Error('data '+r.status);const out=new Uint8Array(i.size),rd=r.body.getReader();let n=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;out.set(value,n);n+=value.length;$('pg').value=n/i.size}if(n!=i.size)throw Error('size');return out}
+async function install(i,raw){ // 暗号をといて、スマホの中に保存する
+  // まず小さい印で合言葉を確かめる（大きいデータを待たせない）
+  await decrypt(raw,un(i.check));
+  $('pg').hidden=false;say('地図と写真を保存しています…');
+  const d=await decrypt(raw,await load(i)),L=new DataView(d.buffer).getUint32(0),head=JSON.parse(new TextDecoder().decode(d.subarray(4,4+L)));let p=4+L;
+  await caches.delete(name(i.v));const c=await caches.open(name(i.v));
+  for(const[path,type,len]of head.filter(h=>h[0]!='app.html').concat()){await c.put(new URL(path,location),new Response(d.slice(p,p+len),{headers:{'Content-Type':type}}));p+=len}
+  const a=head.find(h=>h[0]=='app.html');await c.put(new URL('app.html',location),new Response(d.slice(p,p+a[2]),{headers:{'Content-Type':a[1]}})); // app.html は最後＝全部そろった印
+  ls.set(KEY,b64(raw));ls.set(VER,i.v);for(const k of await caches.keys())if(k.startsWith('tabi-app-')&&k!=name(i.v))await caches.delete(k)}
+async function ready(){const r=navigator.serviceWorker;await r.register('sw.js');await r.ready;if(!r.controller)await new Promise(ok=>{r.addEventListener('controllerchange',ok,{once:true});setTimeout(ok,4000)})}
+const NET='電波のあるところで、もう一度ためしてください。';
+async function unlock(word){$('b').disabled=true;say('たしかめています…');
+  try{await ready();const i=await info(15e3);await install(i,await derive(word,i));open()}
+  catch(e){console.warn(e);$('pg').hidden=true;$('b').disabled=false;e.name=='OperationError'?say('合言葉がちがいます。',1):say(NET,1)}}
+async function start(){
+  const word=decodeURIComponent(location.hash.slice(1));if(word)history.replaceState(null,'',location.pathname);
+  if(!('serviceWorker'in navigator)||!self.caches||!crypto.subtle){$('m').hidden=false;$('b').disabled=true;return say('この画面では使えません。SafariかChromeで開いてください（LINEの中の画面では動きません）。',1)}
+  const v=ls.get(VER),k=ls.get(KEY);let old=false;try{old=await has(v)}catch{}
+  if(k&&old){ // 2回目から：新しい版があれば入れかえて、すぐ開く
+    try{await ready();const i=await info(1500);if(i.v!=v){$('m').hidden=false;$('b').disabled=true;await install(i,un(k))}}catch(e){console.warn('前の版で開きます',e)}return open()}
+  $('m').hidden=false;
+  if(word){$('k').value=word;return unlock(word)}
+  if(k){$('b').disabled=true;try{await ready();await install(await info(15e3),un(k));return open()}catch(e){console.warn(e);$('b').disabled=false;$('pg').hidden=true;say(e.name=='OperationError'?'合言葉をもう一度入れてください。':NET,1)}}}
+$('f').onsubmit=e=>{e.preventDefault();unlock($('k').value)};
+start();
+}
+</script></body></html>
