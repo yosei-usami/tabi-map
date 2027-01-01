@@ -1,5 +1,5 @@
 // 保存ずみのアプリを出す。中身の暗号をとくのは index.html
-const SHELL='tabi-shell-94bf3fd0',FILES=['./','index.html','manifest.json','icon-180.png','icon-192.png','icon-512.png'],FONT='tabi-font';
+const SHELL='tabi-shell-c367de6d',FILES=['./','index.html','manifest.json','icon-180.png','icon-192.png','icon-512.png'],FONT='tabi-font';
 self.addEventListener('install',e=>e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('tabi-shell-')&&n!=SHELL).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!='GET')return;
